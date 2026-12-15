@@ -1,36 +1,6 @@
 plugins {
-    alias(libs.plugins.iridium.extension)
-}
-
-repositories {
-    maven {
-        url = uri("https://nexus.int.yyuh.de/repository/maven-public")
-    }
-    maven {
-        url = uri("https://nexus.int.yyuh.de/repository/maven-snapshots")
-    }
-}
-
-extensions.configure<org.gradle.api.publish.PublishingExtension> {
-    repositories.clear()
-    repositories {
-        maven {
-            name = "nexusDeploy"
-            url = uri(
-                if (version.toString().endsWith("-SNAPSHOT")) {
-                    "https://nexus.int.yyuh.de/repository/maven-snapshots"
-                } else {
-                    "https://nexus.int.yyuh.de/repository/maven-releases"
-                },
-            )
-            credentials(org.gradle.api.artifacts.repositories.PasswordCredentials::class.java) {
-                username = providers.gradleProperty("nexusUsername").orNull
-                password = providers.gradleProperty("nexusPassword").orNull
-            }
-        }
-    }
-}
-
-tasks.withType(org.gradle.api.publish.maven.tasks.PublishToMavenRepository::class.java).configureEach {
-    enabled = repository.name == "nexusDeploy"
+    alias(iridiumLibs.plugins.iridium.extension)
+    id("iridium.java")
+    id("iridium.publish")
+    id("iridium.test")
 }
