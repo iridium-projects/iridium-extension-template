@@ -1,0 +1,116 @@
+---
+name: iridium-extension-development
+description: >-
+  Guides authoring Iridium extensions using the iridium.extension Gradle plugin,
+  compile-time annotation processors, BeanContributors, ServiceLoader SPIs, and
+  @Internal visibility rules. Use whenever implementing, configuring, or testing
+  code in this Iridium extension repository.
+---
+
+# Iridium Extension Development
+
+An Iridium **extension** is an optional library module that adds routes, beans,
+configuration, middleware, events, or compile-time code generation without
+occupying a mutually exclusive component slot. Consuming apps opt in with:
+
+```kotlin
+dependencies {
+    implementation("cc.asylum:<artifact-name>")
+}
+```
+
+The `cc.asylum.iridium` app plugin reads `META-INF/iridium/extension.properties`
+at compile time, adds the module at runtime, and (by default) mirrors it onto
+`annotationProcessor`.
+
+## Gradle Setup (`iridium.extension`)
+
+Plugins in [build.gradle.kts](../../../build.gradle.kts):
+
+- `iridium.extension` — writes `META-INF/iridium/extension.properties` via
+  `generateIridiumDescriptor` (output: `build/generated/iridium-descriptor`).
+  **Never hand-edit the generated descriptor.**
+- `iridium.java` — Java 25 toolchain, UTF-8, `-parameters`, Lombok on main and
+  test compile/processor paths.
+- `iridium.publish` — group `cc.asylum`, `-PreleaseVersion` override,
+  `sourcesJar`, and `pushLocal` alias for `publishToMavenLocal`.
+- `iridium.test` — JUnit Jupiter, Mockito, JaCoCo XML reports, root `covered`
+  task writing `img/coverage.json`.
+- `iridium.settings` (in [settings.gradle.kts](../../../settings.gradle.kts)) —
+  provides `iridiumLibs` version catalog and enables `mavenLocal()` unless
+  `-Piridium.local=false` or `CI=true`.
+
+Dependencies auto-wired by `iridium.extension`:
+- `api`: `iridium-platform`, `iridium-core`, `iridium-event`, `iridium-config`,
+  `iridium-log`, `iridium-web`, `iridium-serialization`.
+- `compileOnly` & `annotationProcessor`: `iridium-codegen` + framework processors.
+
+### `iridiumExtension { ... }` DSL
+
+```kotlin
+iridiumExtension {
+    mirrorProcessor.set(true)               // default: true (mirrors JAR onto app annotationProcessor)
+    runtime.set(true)                       // default: true
+    processors.add("group:artifact")        // extra APTs propagated to consuming apps
+}
+```
+
+**Pitfall:** Extra annotation processors needed by consuming apps (for example,
+`org.babyfish.jimmer:jimmer-apt`) **must** be added via
+`iridiumExtension.processors`. A plain `annotationProcessor(...)` dependency in
+this build is invisible to the app plugin.
+
+## Integration Patterns
+
+1. **Standard beans, routes, config, events:** Use `@Component`, `@Bean`,
+   `@RestController`, `@ConfigurationProperties`, and `@Subscribe`
+   (`StartupEvent` / `ShutdownEvent` from `cc.asylum.iridium.event`). Generated
+   `BeanRegistrar`/`WebRegistrar` entries are merged into consuming apps' fat JARs
+   via `mergeServiceFiles()`.
+2. **Direct SPI implementations:** Implement `ApplicationLifecycle`
+   (`cc.asylum.iridium.core.lifecycle.ApplicationLifecycle`) to hook startup,
+   reverse-order shutdown, keep-alive, or hot reload; or implement
+   `WebRegistrar` (`cc.asylum.iridium.web.webserver.WebRegistrar` — see
+   [TemplateWebRegistrar.java](../../../src/main/java/cc/asylum/iridium/extension/TemplateWebRegistrar.java)),
+   `Middleware`, or `HealthIndicator`. Keep the contract interface name
+   unchanged and register the implementation via `@ServiceProvider` or
+   `src/main/resources/META-INF/services/<contract>`.
+3. **Compile-time processors & contributors:** Extend
+   `cc.asylum.iridium.codegen.Processor`, annotate with `@ServiceProvider`
+   (**NOT** `@Service`), implement `BeanContributor`, `ArgumentBinder`, or
+   `BeanGenerationListener`, and generate `public final` +
+   `@Generated(author = "Iridium")` code using `SourceWriter` / `Registrar`.
+   See [codegen-and-spi.md](./references/codegen-and-spi.md).
+
+**Pitfall:** `ServiceProcessor` explicitly skips classes whose FQCN starts with
+`cc.asylum.iridium.codegen.`. Keep processors and contributors in your own
+package under `cc.asylum.iridium.*`.
+
+## Invariants & Conventions
+
+- **`@Internal` visibility fence:** `InternalUsageProcessor` warns on
+  references to `@Internal` framework types (such as `Router` or `WebRegistrar`)
+  from packages outside `cc.asylum.iridium.*`. Keep internal integration classes
+  under `cc.asylum.iridium.*`.
+- **Single-constructor rule:** Every `@Register` bean (`@Component`,
+  `@RestController`, etc.) must declare exactly one constructor.
+- **Error handling:** Use `Result<T, E>` (`Ok`, `Err`, `Unit`) for expected
+  caller-handled errors; throw exceptions for programming/startup errors.
+- **Formatting (`.editorconfig`):** UTF-8, LF, 2-space indent for Java, max
+  line length 160.
+- **ArchUnit:** Add an `ArchitectureTest` in `src/test/java/...` forbidding
+  `org.junit..` and `org.mockito..` dependencies in production code.
+
+## Commands & Verification
+
+```bash
+./gradlew test       # Run unit tests
+./gradlew build      # Compile, test, and assemble JAR + generated descriptor
+./gradlew pushLocal  # Publish to Maven Local for testing in an app
+```
+
+Verify outputs after building:
+- `build/generated/iridium-descriptor/META-INF/iridium/extension.properties`
+- `build/classes/java/main/META-INF/services/`
+- `build/classes/java/main/META-INF/gradle/incremental.annotation.processors`
+  (when shipping an annotation processor)
