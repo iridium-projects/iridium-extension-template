@@ -1,4 +1,4 @@
-package cc.asylum.iridium.extension;
+package cc.asylum.iridium.nextcloud;
 
 import cc.asylum.iridium.core.annotation.Internal;
 import cc.asylum.iridium.web.response.Response;
