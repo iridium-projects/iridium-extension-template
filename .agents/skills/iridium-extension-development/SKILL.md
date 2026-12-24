@@ -49,6 +49,7 @@ Dependencies auto-wired by `iridium.extension`:
 
 ```kotlin
 iridiumExtension {
+    // requires.add("<slot>")               // dynamically activates a default component provider for that slot
     mirrorProcessor.set(true)               // default: true (mirrors JAR onto app annotationProcessor)
     runtime.set(true)                       // default: true
     processors.add("group:artifact")        // extra APTs propagated to consuming apps
@@ -62,19 +63,24 @@ this build is invisible to the app plugin.
 
 ## Integration Patterns
 
-1. **Standard beans, routes, config, events:** Use `@Component`, `@Bean`,
-   `@RestController`, `@ConfigurationProperties`, and `@Subscribe`
-   (`StartupEvent` / `ShutdownEvent` from `cc.asylum.iridium.event`). Generated
-   `BeanRegistrar`/`WebRegistrar` entries are merged into consuming apps' fat JARs
-   via `mergeServiceFiles()`.
-2. **Direct SPI implementations:** Implement `ApplicationLifecycle`
-   (`cc.asylum.iridium.core.lifecycle.ApplicationLifecycle`) to hook startup,
-   reverse-order shutdown, keep-alive, or hot reload; or implement
-   `WebRegistrar` (`cc.asylum.iridium.web.webserver.WebRegistrar` — see
-   [TemplateWebRegistrar.java](../../../src/main/java/cc/asylum/iridium/extension/TemplateWebRegistrar.java)),
-   `Middleware`, or `HealthIndicator`. Keep the contract interface name
-   unchanged and register the implementation via `@ServiceProvider` or
-   `src/main/resources/META-INF/services/<contract>`.
+1. **Standard beans, routes, config, events (preferred):** Use `@Component`,
+   `@Bean`, `@RestController`, `@ConfigurationProperties` (with `@Default`,
+   `@Nullable`, and compact-constructor invariants), and `@Subscribe`
+   (`StartupEvent` / `ShutdownEvent` from `cc.asylum.iridium.event`). Inject
+   config records and collaborators through constructors — do **not** call
+   `ConfigLookup` / `Config.*` manually, do **not** write static `(..., config)`
+   helpers, and do **not** add `config == null` fallback checks. Generated
+   `BeanRegistrar`/`WebRegistrar` entries are merged into consuming apps' fat
+   JARs via `mergeServiceFiles()`.
+2. **Lifecycle & SPI implementations:** Prefer `@Component` with constructor DI
+   for `ApplicationLifecycle` (`cc.asylum.iridium.core.lifecycle.ApplicationLifecycle`),
+   `Middleware`, and `HealthIndicator` — `Iridium.discoverLifecycles()` checks
+   `BeanPool` first. Only use `@ServiceProvider` /
+   `src/main/resources/META-INF/services/<contract>` for true `ServiceLoader`
+   SPIs such as `WebRegistrar` (`cc.asylum.iridium.web.webserver.WebRegistrar` —
+   see [TemplateWebRegistrar.java](../../../src/main/java/cc/asylum/iridium/extension/TemplateWebRegistrar.java))
+   or standalone fallbacks with a public no-arg constructor; never list a
+   `@Component` class without a no-arg constructor in `META-INF/services/*`.
 3. **Compile-time processors & contributors:** Extend
    `cc.asylum.iridium.codegen.Processor`, annotate with `@ServiceProvider`
    (**NOT** `@Service`), implement `BeanContributor`, `ArgumentBinder`, or
