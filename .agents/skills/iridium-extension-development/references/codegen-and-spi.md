@@ -1,11 +1,11 @@
 # Codegen & SPI Reference
 
 Quick reference for authoring Iridium annotation processors and contributors in
-an extension (`cc.asylum.iridium.codegen`).
+an extension (`io.iridium4j.codegen`).
 
 ## Annotations
 
-### `@ServiceProvider` (`cc.asylum.iridium.codegen.ServiceProvider`)
+### `@ServiceProvider` (`io.iridium4j.codegen.ServiceProvider`)
 
 Generates `META-INF/services/<contract>` and (for processors)
 `META-INF/gradle/incremental.annotation.processors`. Do **not** use `@Service`
@@ -18,29 +18,29 @@ Generates `META-INF/services/<contract>` and (for processors)
 | `after()` | `{}` | Ordering hint read by `BeanProcessor` for `BeanContributor`s. |
 | `isolating()` | `false` | `true` -> `ISOLATING`, `false` -> `AGGREGATING` incremental metadata. |
 
-`ServiceProcessor` skips classes starting with `cc.asylum.iridium.codegen.`.
+`ServiceProcessor` skips classes starting with `io.iridium4j.codegen.`.
 
-### `@Register` (`cc.asylum.iridium.codegen.Register`)
+### `@Register` (`io.iridium4j.codegen.Register`)
 
 Meta-annotation on stereotype annotations:
 - `suffix()` (default `""`): appends suffix to constructed type name (`new <Type><suffix>()`).
 - `inherited()` (default `false`): when `true`, concrete classes implementing
   an annotated interface or extending an annotated superclass are auto-registered.
 
-### `@Generated` (`cc.asylum.iridium.codegen.Generated`)
+### `@Generated` (`io.iridium4j.codegen.Generated`)
 
 Applied automatically by `SourceWriter.generatedClass(...)` with
 `author = "Iridium"`. Causes `InternalUsageProcessor` to skip generated files.
 
 ## Processor & Contributor SPIs
 
-- **`Processor`** (`cc.asylum.iridium.codegen.Processor`): extends
+- **`Processor`** (`io.iridium4j.codegen.Processor`): extends
   `AbstractProcessor`, exposes protected `elements`, `types`, `filer`,
   `messager`. Override `getSupportedAnnotationTypes()`, `process(Processing)`,
   and optionally `finish(Processing)`. `process(...)` is `final` and always
   returns `false`.
 - **`Processing`**: record of `(types, elements, messager, filer, round)`.
-- **`ApplicationLifecycle`** (`cc.asylum.iridium.core.lifecycle`): optional
+- **`ApplicationLifecycle`** (`io.iridium4j.core.lifecycle`): optional
   `priority()` (default `0`), `start()`, `stop()`, `reload()`, `keepAlive()`
   (default `false`). Register via `@ServiceProvider` or as a `BeanPool` bean
   (bean pool takes precedence for the same concrete class). Started/reloaded in

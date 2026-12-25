@@ -1,9 +1,9 @@
-package cc.asylum.iridium.nextcloud;
+package io.iridium4j.nextcloud;
 
-import cc.asylum.iridium.core.annotation.Internal;
-import cc.asylum.iridium.web.response.Response;
-import cc.asylum.iridium.web.router.Router;
-import cc.asylum.iridium.web.webserver.WebRegistrar;
+import io.iridium4j.core.annotation.Internal;
+import io.iridium4j.web.response.Response;
+import io.iridium4j.web.router.Router;
+import io.iridium4j.web.webserver.WebRegistrar;
 
 /**
  * Template {@link WebRegistrar} that registers a single example route.

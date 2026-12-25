@@ -4,7 +4,7 @@ Template for an Iridium extension. Copy this repository, rename the project, the
 
 ```kotlin
 plugins {
-    id("iridium.extension")
+    id("io.iridium4j.extension")
 }
 ```
 
@@ -20,7 +20,7 @@ Apps opt in with a normal dependency:
 
 ```kotlin
 dependencies {
-    implementation("cc.asylum:iridium-extension-template")
+    implementation("io.iridium4j:iridium-extension-template")
 }
 ```
 
