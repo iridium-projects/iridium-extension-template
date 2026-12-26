@@ -73,8 +73,9 @@ this build is invisible to the app plugin.
    `BeanRegistrar`/`WebRegistrar` entries are merged into consuming apps' fat
    JARs via `mergeServiceFiles()`.
 2. **Lifecycle & SPI implementations:** Prefer `@Component` with constructor DI
-   for `ApplicationLifecycle` (`io.iridium4j.core.lifecycle.ApplicationLifecycle`),
-   `Middleware`, and `HealthIndicator` — `Iridium.discoverLifecycles()` checks
+   for `ApplicationLifecycle` (`io.iridium4j.core.lifecycle.ApplicationLifecycle`)
+   and `HealthIndicator`, and `@Middleware(priority = ...)` with constructor DI
+   for `MiddlewareHandler` — `Iridium.discoverLifecycles()` checks
    `BeanPool` first. Only use `@ServiceProvider` /
    `src/main/resources/META-INF/services/<contract>` for true `ServiceLoader`
    SPIs such as `WebRegistrar` (`io.iridium4j.web.webserver.WebRegistrar` —
