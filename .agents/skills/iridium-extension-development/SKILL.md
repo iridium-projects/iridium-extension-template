@@ -31,14 +31,21 @@ Plugins in [build.gradle.kts](../../../build.gradle.kts):
   `generateIridiumDescriptor` (output: `build/generated/iridium-descriptor`).
   **Never hand-edit the generated descriptor.**
 - `iridium.java` — Java 25 toolchain, UTF-8, `-parameters`, Lombok on main and
-  test compile/processor paths.
+  test compile/processor paths, and automatic
+  `-Airidium.codegen.module=${project.group}:${project.path}:${project.name}`
+  (also added by `io.iridium4j.extension`) so generated registrars are
+  disambiguated per module.
 - `iridium.publish` — group `io.iridium4j`, `-PreleaseVersion` override,
   `sourcesJar`, and `pushLocal` alias for `publishToMavenLocal`.
 - `iridium.test` — JUnit Jupiter, Mockito, JaCoCo XML reports, root `covered`
   task writing `img/coverage.json`.
 - `iridium.settings` (in [settings.gradle.kts](../../../settings.gradle.kts)) —
-  provides `iridiumLibs` version catalog and enables `mavenLocal()` unless
-  `-Piridium.local=false` or `CI=true`.
+  provides `iridiumLibs` version catalog, sets `repositoriesMode` convention
+  (`PREFER_SETTINGS`), defers fallback repository registration to
+  `settingsEvaluated`, and scopes `mavenLocal()` to `io.iridium4j` / `iridium`
+  (plus optional `-Piridium.local.groups=...`) unless `-Piridium.local=false`
+  or `CI=true`. (`pluginManagement` `mavenLocal()` in `settings.gradle.kts` is
+  similarly scoped to `io.iridium4j` / `iridium`.)
 
 Dependencies auto-wired by `io.iridium4j.extension`:
 - `api`: `iridium-platform`, `iridium-core`, `iridium-event`, `iridium-config`,
@@ -70,8 +77,11 @@ this build is invisible to the app plugin.
    config records and collaborators through constructors — do **not** call
    `ConfigLookup` / `Config.*` manually, do **not** write static `(..., config)`
    helpers, and do **not** add `config == null` fallback checks. Generated
-   `BeanRegistrar`/`WebRegistrar` entries are merged into consuming apps' fat
-   JARs via `mergeServiceFiles()`.
+   `BeanRegistrar`/`WebRegistrar` entries live in module-disambiguated packages
+   (`-Airidium.codegen.module`) and are merged into consuming apps' fat JARs via
+   `mergeServiceFiles()` (`shadowJar` uses `DuplicatesStrategy.EXCLUDE` for
+   other files and fails if duplicate generated registrar or
+   `META-INF/services/io.iridium4j.*` provider classes collide).
 2. **Lifecycle & SPI implementations:** Prefer `@Component` with constructor DI
    for `ApplicationLifecycle` (`io.iridium4j.core.lifecycle.ApplicationLifecycle`),
    `@HealthIndicator` with constructor DI for `HealthIndicatorHandler`, and
@@ -87,7 +97,13 @@ this build is invisible to the app plugin.
    `io.iridium4j.codegen.Processor`, annotate with `@ServiceProvider`
    (**NOT** `@Service`), implement `BeanContributor`, `ArgumentBinder`, or
    `BeanGenerationListener`, and generate `public final` +
-   `@Generated(author = "Iridium")` code using `SourceWriter` / `Registrar`.
+   `@Generated(author = "Iridium")` code using `SourceWriter` / `Registrar`
+   with `Elements.generatedPackage(processing, ...)` (for registrars) or
+   `Elements.generatedPackageForType(...)` + `Elements.generatedNamePrefix(...)`
+   (for per-type generated classes). For shared synthetic framework beans that
+   multiple compiled modules may emit, use `BeanRegistration.registerSynthetic(...)`
+   / `Registrar.registerIfAbsent(...)` because `BeanPool.register` rejects
+   duplicate bean names across modules.
    See [codegen-and-spi.md](./references/codegen-and-spi.md).
 
 **Pitfall:** `ServiceProcessor` explicitly skips classes whose FQCN starts with

@@ -27,3 +27,6 @@ and this project uses **Feature-driven Calendar Versioning** (`YY.RELEASE.PATCH`
 ### Fixed
 
 ### Security
+
+- Scoped `pluginManagement` `mavenLocal()` resolution in `settings.gradle.kts` to `io.iridium4j` and `iridium` groups (`INFO-02`).
+- Synced the bundled `.agents/skills/iridium-extension-development/` AI skill and `codegen-and-spi.md` with module-disambiguated registrar packages (`-Airidium.codegen.module`), per-type naming helpers, `BeanRegistration.registerSynthetic` / `Registrar.registerIfAbsent`, `BeanPool.register` duplicate rejection, and `iridium.settings` repository scoping.

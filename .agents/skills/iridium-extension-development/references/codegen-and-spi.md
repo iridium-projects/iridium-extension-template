@@ -39,7 +39,9 @@ Applied automatically by `SourceWriter.generatedClass(...)` with
   `messager`. Override `getSupportedAnnotationTypes()`, `process(Processing)`,
   and optionally `finish(Processing)`. `process(...)` is `final` and always
   returns `false`.
-- **`Processing`**: record of `(types, elements, messager, filer, round)`.
+- **`Processing`**: record of `(types, elements, messager, filer, round, options)`
+  with `option(name)` for reading `-Akey=value` compiler options (such as
+  `-Airidium.codegen.scope` and `-Airidium.codegen.module`).
 - **`ApplicationLifecycle`** (`io.iridium4j.core.lifecycle`): optional
   `priority()` (default `0`), `start()`, `stop()`, `reload()`, `keepAlive()`
   (default `false`). Register via `@ServiceProvider` or as a `BeanPool` bean
@@ -53,13 +55,19 @@ Applied automatically by `SourceWriter.generatedClass(...)` with
   - `claim(el, name)` / `claimed(name)` / `error(el, msg)`
   - `register(origin, name, type, factory)` / `registerClaimed(...)` /
     `register(type)` — emits lazy `pool.register(name, Type.class, () -> factory)`
-    and records bean-graph metadata (prefer over raw `put(name, expr)`).
+    (which rejects duplicate bean names at runtime) and records bean-graph
+    metadata (prefer over raw `put(name, expr)`).
+  - `registerSynthetic(origin, name, type, factory)` (`Class<?>` or `TypeRef`) —
+    claims `name`, emits lazy `pool.registerIfAbsent(name, Type.class, () -> factory)`
+    so multiple compiled modules can emit the same synthetic framework bean
+    safely without runtime collisions, and records kind `"synthetic"` in bean
+    graph metadata.
   - `args(executable)` — runs `ArgumentBinder`s first, then maps `List<T>` ->
     `pool.all(T.class)`, `Optional<T>` -> `pool.find(T.class)`, else
     `pool.get(T.class)`.
-  - `construct(type)` / `resolveConstructor(type)` — selects target constructor
-    through `ConstructorResolver` providers (sole constructor or `@Inject`
-    constructor when multiple exist).
+  - `construct(type)` / `resolveConstructor(type)` / `findConstructor(type)` —
+    selects target constructor through `ConstructorResolver` providers (sole
+    constructor or `@Inject` constructor when multiple exist).
   - `requireOwner(method, annotationName)` — ensures enclosing type is registered.
   - `onReady(expr)` — registers post-initialization hook.
   - `nest(configure)` / `pool()`
@@ -67,14 +75,29 @@ Applied automatically by `SourceWriter.generatedClass(...)` with
 - **`ArgumentBinder`**: `Optional<Expr> bind(VariableElement, Processing)`
 - **`BeanGenerationListener`**: `void onGenerated(BeanGenerationContext)`
 
+### `BeanPool` Duplicate Rejection (`io.iridium4j.core.bean.BeanPool`)
+
+- `pool.register(name, type, factory)` throws `IllegalStateException` if any
+  bean is already registered under `name` (except in inspection mode via
+  `BeanPool.inspect(classLoader)`).
+- `pool.registerIfAbsent(name, type, factory)` is a no-op when the exact same
+  `Class` is already registered under `name`, and throws `IllegalStateException`
+  when a different `Class` occupies `name`.
+- `pool.putBuiltIn(name, instance)` rejects an existing user bean whose type is
+  incompatible with the built-in instance.
+
 ## Source Generation Helpers
 
 - **`SourceWriter`** (`codegen.write`): `generatedClass`, `nested`,
   `writeJava(filer, pkg, name, configure, origins...)`,
   `writeService(filer, service, implFqcn, origins...)`
-- **`Registrar`** (`codegen.write`): `of(name, implemented, paramType, paramName)`,
-  `pool()`, `register(...)`, `put(...)`, `onReady(...)`, `line(...)`,
-  `nest(...)`, `empty()`, `write(filer, pkg, origins...)`
+- **`Registrar`** (`codegen.write`):
+  `of(name, implemented, paramType, paramName[, author])`,
+  2-param `of(name, implemented, paramType, paramName, secondParamType, secondParamName, author)`,
+  `pool()`, `secondParameter()`, `register(...)`,
+  `registerIfAbsent(bean, TypeRef | Class<?>, factory)`, `put(...)`,
+  `onReady(...)`, `line(...)`, `nest(...)`, `empty()`,
+  `write(filer, pkg, origins...)`
 - **`Body`** (`codegen.write`): `add(...)`, `nest(...)`, `statements()`, `nested()`
 - **`Blocks`** (`codegen.code`): `expr`, `ret`, `declare`, `declareVar`,
   `assign`, `ifThen`, `tryCatch`, `block`, `addAll`
@@ -84,9 +107,24 @@ Applied automatically by `SourceWriter.generatedClass(...)` with
 - **`Types`** (`codegen.code`): `of(...)`, `raw(...)`, `parameterized(...)`,
   `list(...)`, `optional(...)`, `wildcardExtends(...)`
 - **`Names`** (`codegen.code`): unique counter-suffixed identifiers
-- **`Elements`** (`codegen.model`): `rootPackage()`, `packageOf`,
-  `generatedPackage(elements, origins[, sub])`, `decapitalize`, `rootTypes`,
-  `annotatedTypes`, `annotatedMethods`, `constructors`, `constructor`
+- **`Elements`** (`codegen.model`):
+  - `CODEGEN_SCOPE_OPTION` (`"iridium.codegen.scope"`, `-Airidium.codegen.scope=<scope>`)
+  - `CODEGEN_MODULE_OPTION` (`"iridium.codegen.module"`, `-Airidium.codegen.module=<module>`)
+  - `rootPackage()`, `packageOf(elements, el)`,
+    `generatedPackage(elements, origins[, sub])`
+  - `generatedPackage(processing, origins[, sub])` — appends optional scope
+    after `.gen` and a deterministic module segment before `sub` (derived from
+    sanitized `-Airidium.codegen.module` + 8-char SHA-256 hex suffix, or
+    `_m<8hex>` hashed from sorted canonical origin keys when unset) so separate
+    modules sharing a package prefix never emit colliding registrars.
+  - `generatedPackageForType(processing, type, sub)` — per-type generated
+    package rooted at `type`'s declaring package (fallback `rootPackage()`),
+    followed by `.gen`, optional scope, and optional `sub`.
+  - `generatedNamePrefix(type)` — joins enclosing `TypeElement` simple names
+    with `"_"` (e.g., `Outer.User` -> `"Outer_User"`) for collision-free
+    per-type generated class names.
+  - `decapitalize`, `rootTypes`, `annotatedTypes`, `annotatedMethods`,
+    `constructors`, `constructor`
 - **`Mirrors`** (`codegen.model`): `meta`, `inheritedMeta`, `withMeta`,
   `hasMeta`, `of`, `all`, `qualified`, `member`, `memberValue`, `string`, `bool`
 - **`Diagnostics`** (`codegen.model`): `error(...)`, `warning(...)`
