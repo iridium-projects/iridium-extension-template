@@ -73,9 +73,10 @@ this build is invisible to the app plugin.
    `BeanRegistrar`/`WebRegistrar` entries are merged into consuming apps' fat
    JARs via `mergeServiceFiles()`.
 2. **Lifecycle & SPI implementations:** Prefer `@Component` with constructor DI
-   for `ApplicationLifecycle` (`io.iridium4j.core.lifecycle.ApplicationLifecycle`)
-   and `HealthIndicator`, and `@Middleware(priority = ...)` with constructor DI
-   for `MiddlewareHandler` — `Iridium.discoverLifecycles()` checks
+   for `ApplicationLifecycle` (`io.iridium4j.core.lifecycle.ApplicationLifecycle`),
+   `@HealthIndicator` with constructor DI for `HealthIndicatorHandler`, and
+   `@Middleware(priority = ...)` with constructor DI for `MiddlewareHandler` —
+   `Iridium.discoverLifecycles()` checks
    `BeanPool` first. Only use `@ServiceProvider` /
    `src/main/resources/META-INF/services/<contract>` for true `ServiceLoader`
    SPIs such as `WebRegistrar` (`io.iridium4j.web.webserver.WebRegistrar` —
@@ -99,8 +100,10 @@ package under `io.iridium4j.*`.
   references to `@Internal` framework types (such as `Router` or `WebRegistrar`)
   from packages outside `io.iridium4j.*`. Keep internal integration classes
   under `io.iridium4j.*`.
-- **Single-constructor rule:** Every `@Register` bean (`@Component`,
-  `@RestController`, etc.) must declare exactly one constructor.
+- **Target constructor rule:** Every `@Register` bean (`@Component`,
+  `@RestController`, etc.) wires its sole constructor automatically, or the
+  constructor annotated with `@Inject` (`io.iridium4j.core.component.Inject`)
+  when declaring multiple constructors.
 - **Error handling:** Use `Result<T, E>` (`Ok`, `Err`, `Unit`) for expected
   caller-handled errors; throw exceptions for programming/startup errors.
 - **Formatting (`.editorconfig`):** UTF-8, LF, 2-space indent for Java, max

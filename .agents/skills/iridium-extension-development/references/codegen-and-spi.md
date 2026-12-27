@@ -57,10 +57,13 @@ Applied automatically by `SourceWriter.generatedClass(...)` with
   - `args(executable)` — runs `ArgumentBinder`s first, then maps `List<T>` ->
     `pool.all(T.class)`, `Optional<T>` -> `pool.find(T.class)`, else
     `pool.get(T.class)`.
-  - `construct(type)` — requires exactly one constructor.
+  - `construct(type)` / `resolveConstructor(type)` — selects target constructor
+    through `ConstructorResolver` providers (sole constructor or `@Inject`
+    constructor when multiple exist).
   - `requireOwner(method, annotationName)` — ensures enclosing type is registered.
   - `onReady(expr)` — registers post-initialization hook.
   - `nest(configure)` / `pool()`
+- **`ConstructorResolver`**: `Optional<Resolution> resolve(TypeElement)`
 - **`ArgumentBinder`**: `Optional<Expr> bind(VariableElement, Processing)`
 - **`BeanGenerationListener`**: `void onGenerated(BeanGenerationContext)`
 
@@ -83,7 +86,7 @@ Applied automatically by `SourceWriter.generatedClass(...)` with
 - **`Names`** (`codegen.code`): unique counter-suffixed identifiers
 - **`Elements`** (`codegen.model`): `rootPackage()`, `packageOf`,
   `generatedPackage(elements, origins[, sub])`, `decapitalize`, `rootTypes`,
-  `annotatedTypes`, `annotatedMethods`, `constructor`
+  `annotatedTypes`, `annotatedMethods`, `constructors`, `constructor`
 - **`Mirrors`** (`codegen.model`): `meta`, `inheritedMeta`, `withMeta`,
   `hasMeta`, `of`, `all`, `qualified`, `member`, `memberValue`, `string`, `bool`
 - **`Diagnostics`** (`codegen.model`): `error(...)`, `warning(...)`
