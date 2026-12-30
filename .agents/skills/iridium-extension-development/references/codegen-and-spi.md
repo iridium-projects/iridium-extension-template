@@ -22,26 +22,26 @@ Generates `META-INF/services/<contract>` and (for processors)
 
 ### `@Register` (`io.iridium4j.codegen.Register`)
 
-Meta-annotation on stereotype annotations:
+Meta-annotation (`RetentionPolicy.RUNTIME`) on stereotype annotations:
+- `value()` (default `""`): explicit bean name (targetable via `@AliasFor`).
 - `suffix()` (default `""`): appends suffix to constructed type name (`new <Type><suffix>()`).
-- `inherited()` (default `false`): when `true`, concrete classes implementing
-  an annotated interface or extending an annotated superclass are auto-registered.
+- `inherited()` (default `false`): when `true`, concrete classes implementing an annotated interface or extending an annotated superclass are auto-registered.
+- `generatedSubpackage()` (default `""`): optional subpackage for generated suffix implementations.
+
+### `@AliasFor` (`io.iridium4j.codegen.AliasFor`)
+
+Declares same-annotation or composed meta-annotation attribute forwarding (`annotation()`, `attribute()`, `value()`), resolved transparently by `MergedAnnotations`.
 
 ### `@Generated` (`io.iridium4j.codegen.Generated`)
 
-Applied automatically by `SourceWriter.generatedClass(...)` with
-`author = "Iridium"`. Causes `InternalUsageProcessor` to skip generated files.
+Applied automatically by `SourceWriter.generatedClass(...)` / `SourceWriter.writeJava(processing, ...)`. Omits `date` by default for deterministic build caching (pass `-Airidium.codegen.timestamps=true` to emit timestamps). Causes `InternalUsageProcessor` to skip generated files.
 
 ## Processor & Contributor SPIs
 
-- **`Processor`** (`io.iridium4j.codegen.Processor`): extends
-  `AbstractProcessor`, exposes protected `elements`, `types`, `filer`,
-  `messager`. Override `getSupportedAnnotationTypes()`, `process(Processing)`,
-  and optionally `finish(Processing)`. `process(...)` is `final` and always
-  returns `false`.
-- **`Processing`**: record of `(types, elements, messager, filer, round, options)`
-  with `option(name)` for reading `-Akey=value` compiler options (such as
-  `-Airidium.codegen.scope` and `-Airidium.codegen.module`).
+- **`AggregatingProcessor`** (`io.iridium4j.codegen.AggregatingProcessor`): multi-round base with `collect(Processing)`, `write(Processing)`, `markProcessed(...)`, `addOrigin(...)`, and `originsArray()`.
+- **`IsolatingTypeProcessor`** (`io.iridium4j.codegen.IsolatingTypeProcessor`): per-type base overriding `triggerAnnotation()`, optional `supportedKinds()`, and `processType(Processing, TypeElement, MergedAnnotation)`.
+- **`Processor`** (`io.iridium4j.codegen.Processor`): extends `AbstractProcessor`, exposes `elements`, `types`, `filer`, `messager`, `options`, and cached `injection` (`InjectionModel`). `process(...)` is `final` and always returns `false`.
+- **`Processing`**: record of `(types, elements, messager, filer, round, options, injection)` with `option(name)` for reading `-Akey=value` compiler options (`-Airidium.codegen.scope`, `-Airidium.codegen.module`, `-Airidium.codegen.timestamps`).
 - **`ApplicationLifecycle`** (`io.iridium4j.core.lifecycle`): optional
   `priority()` (default `0`), `start()`, `stop()`, `reload()`, `keepAlive()`
   (default `false`). Register via `@ServiceProvider` or as a `BeanPool` bean
@@ -88,50 +88,19 @@ Applied automatically by `SourceWriter.generatedClass(...)` with
 
 ## Source Generation Helpers
 
-- **`SourceWriter`** (`codegen.write`): `generatedClass`, `nested`,
-  `writeJava(filer, pkg, name, configure, origins...)`,
-  `writeService(filer, service, implFqcn, origins...)`
-- **`Registrar`** (`codegen.write`):
-  `of(name, implemented, paramType, paramName[, author])`,
-  2-param `of(name, implemented, paramType, paramName, secondParamType, secondParamName, author)`,
-  `pool()`, `secondParameter()`, `register(...)`,
-  `registerIfAbsent(bean, TypeRef | Class<?>, factory)`, `put(...)`,
-  `onReady(...)`, `line(...)`, `nest(...)`, `empty()`,
-  `write(filer, pkg, origins...)`
+- **`SourceWriter`** (`codegen.write`): `generatedClass`, `nested`, `writeJava(processing, pkg, name, author, configure, origins...)`, `writeRecord(...)`, `writeInterface(...)`, `writeService(filer, service, implFqcn, origins...)`
+- **`Registrar`** (`codegen.write`): `of(...)`, `pool()`, `secondParameter()`, `register(...)`, `registerDefault(...)`, `registerConditional(...)`, `registerIfAbsent(...)`, `put(...)`, `onReady(...)`, `line(Expr)`, `add(Stmt)`, `nest(...)`, `empty()`, `write(processing, pkg, origins...)`
 - **`Body`** (`codegen.write`): `add(...)`, `nest(...)`, `statements()`, `nested()`
-- **`Blocks`** (`codegen.code`): `expr`, `ret`, `declare`, `declareVar`,
-  `assign`, `ifThen`, `tryCatch`, `block`, `addAll`
-- **`Exprs`** (`codegen.code`): `name`, `param`, `lit`, `classLit`,
-  `invokeStatic`, `invoke`, `new_`, `concat`, `lambda`, `methodRef`, `select`,
-  `staticField`
-- **`Types`** (`codegen.code`): `of(...)`, `raw(...)`, `parameterized(...)`,
-  `list(...)`, `optional(...)`, `wildcardExtends(...)`
+- **`Blocks`** (`codegen.code`): `expr`, `ret`, `declare`, `declareVar`, `assign`, `ifThen`, `tryCatch`, `block`, `addAll`
+- **`Exprs`** (`codegen.code`): `name`, `param`, `lit`, `template(format, args...)` (`$$`, `$T`, `$S`, `$N`, `$L`), `classLit`, `invokeStatic`, `invoke`, `new_`, `concat`, `lambda`, `methodRef`, `select`, `staticField`
+- **`Literals` & `Reifiable`** (`codegen.code`): `Literals.reify(Object)` emits Forgery expressions for primitives, strings, enums, classes, collections, `Optional`, and compile-time `Reifiable` adapters (`Expr toExpr()`).
+- **`MergedAnnotations` & `MergedAnnotation`** (`codegen.model`): `from(processing, element[, SearchStrategy])`, `isPresent`, `get`, `all`, `allWithMeta`, `metaSource()`, `string`/`strings`, `integer`/`bool`, `enumValue`, `typeMirrors`, `nested`/`nestedList`.
+- **`Types`** (`codegen.code`): `of(...)`, `raw(...)`, `parameterized(...)`, `list(...)`, `optional(...)`, `wildcardExtends(...)`
 - **`Names`** (`codegen.code`): unique counter-suffixed identifiers
-- **`Elements`** (`codegen.model`):
-  - `CODEGEN_SCOPE_OPTION` (`"iridium.codegen.scope"`, `-Airidium.codegen.scope=<scope>`)
-  - `CODEGEN_MODULE_OPTION` (`"iridium.codegen.module"`, `-Airidium.codegen.module=<module>`)
-  - `rootPackage()`, `packageOf(elements, el)`,
-    `generatedPackage(elements, origins[, sub])`
-  - `generatedPackage(processing, origins[, sub])` — appends optional scope
-    after `.gen` and a deterministic module segment before `sub` (derived from
-    sanitized `-Airidium.codegen.module` + 8-char SHA-256 hex suffix, or
-    `_m<8hex>` hashed from sorted canonical origin keys when unset) so separate
-    modules sharing a package prefix never emit colliding registrars.
-  - `generatedPackageForType(processing, type, sub)` — per-type generated
-    package rooted at `type`'s declaring package (fallback `rootPackage()`),
-    followed by `.gen`, optional scope, and optional `sub`.
-  - `generatedNamePrefix(type)` — joins enclosing `TypeElement` simple names
-    with `"_"` (e.g., `Outer.User` -> `"Outer_User"`) for collision-free
-    per-type generated class names.
-  - `decapitalize`, `rootTypes`, `annotatedTypes`, `annotatedMethods`,
-    `constructors`, `constructor`
-- **`Mirrors`** (`codegen.model`): `meta`, `inheritedMeta`, `withMeta`,
-  `hasMeta`, `of`, `all`, `qualified`, `member`, `memberValue`, `string`, `bool`
+- **`Elements`** (`codegen.model`): `CODEGEN_SCOPE_OPTION`, `CODEGEN_MODULE_OPTION`, `CODEGEN_TIMESTAMPS_OPTION`, `includeTimestamps`, `rootPackage()`, `packageOf`, `generatedPackage`, `generatedPackageForType`, `generatedNamePrefix`, `allTypes`, `typesWithAnnotation`, `decapitalize`, `rootTypes`, `annotatedTypes`, `annotatedMethods`, `constructors`, `constructor`
+- **`Mirrors`** (`codegen.model`): cycle-safe transitive `meta`, `inheritedMeta`, `withMeta`, `hasMeta`, `of`, `all`, `qualified`, `member`, `memberValue`, `string`, `bool`
 - **`Diagnostics`** (`codegen.model`): `error(...)`, `warning(...)`
 
-## Processor Unit Testing
+## Processor Testing (`CompilationTester`)
 
-Mock `ProcessingEnvironment`, `Filer` (returning a `JavaFileObject` backed by a
-`StringWriter` and `FileObject` backed by `StringWriter`), `Elements`, `Types`,
-and `RoundEnvironment` with Mockito, then assert against the captured generated
-Java source string.
+Prefer in-process compilation tests using `io.iridium4j.codegen.test.CompilationTester` and `CompilationResult` (`assertSucceeded()`, `assertFailed()`, `assertErrorContaining(...)`, `assertWarningContaining(...)`, `findGeneratedSource(...)`, `readGeneratedSourceByName(...)`, `loadServices(...)`, `loadClass(...)`).

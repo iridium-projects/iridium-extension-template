@@ -48,9 +48,9 @@ Plugins in [build.gradle.kts](../../../build.gradle.kts):
   similarly scoped to `io.iridium4j` / `iridium`.)
 
 Dependencies auto-wired by `io.iridium4j.extension`:
-- `api`: `iridium-platform`, `iridium-core`, `iridium-event`, `iridium-config`,
-  `iridium-log`, `iridium-web`, `iridium-serialization`.
-- `compileOnly` & `annotationProcessor`: `iridium-codegen` + framework processors.
+- `api`: `iridium-platform`, `iridium-core`, `iridium-event`, `iridium-config`, `iridium-log`, `iridium-web`, `iridium-serialization`, `iridium-validation` (plus slot-specific modules from `requires`).
+- `compileOnly` & `testCompileOnly`: `iridium-codegen`.
+- `annotationProcessor` & `testAnnotationProcessor`: `iridium-codegen` + framework processors + `iridiumExtension.processors` (and self-mirrors the extension project onto `testAnnotationProcessor` with `-Airidium.codegen.scope=test` when `mirrorProcessor = true`).
 
 ### `iridiumExtension { ... }` DSL
 
@@ -70,40 +70,9 @@ this build is invisible to the app plugin.
 
 ## Integration Patterns
 
-1. **Standard beans, routes, config, events (preferred):** Use `@Component`,
-   `@Bean`, `@RestController`, `@ConfigurationProperties` (with `@Default`,
-   `@Nullable`, and compact-constructor invariants), and `@Subscribe`
-   (`StartupEvent` / `ShutdownEvent` from `io.iridium4j.event`). Inject
-   config records and collaborators through constructors — do **not** call
-   `ConfigLookup` / `Config.*` manually, do **not** write static `(..., config)`
-   helpers, and do **not** add `config == null` fallback checks. Generated
-   `BeanRegistrar`/`WebRegistrar` entries live in module-disambiguated packages
-   (`-Airidium.codegen.module`) and are merged into consuming apps' fat JARs via
-   `mergeServiceFiles()` (`shadowJar` uses `DuplicatesStrategy.EXCLUDE` for
-   other files and fails if duplicate generated registrar or
-   `META-INF/services/io.iridium4j.*` provider classes collide).
-2. **Lifecycle & SPI implementations:** Prefer `@Component` with constructor DI
-   for `ApplicationLifecycle` (`io.iridium4j.core.lifecycle.ApplicationLifecycle`),
-   `@HealthIndicator` with constructor DI for `HealthIndicatorHandler`, and
-   `@Middleware(priority = ...)` with constructor DI for `MiddlewareHandler` —
-   `Iridium.discoverLifecycles()` checks
-   `BeanPool` first. Only use `@ServiceProvider` /
-   `src/main/resources/META-INF/services/<contract>` for true `ServiceLoader`
-   SPIs such as `WebRegistrar` (`io.iridium4j.web.webserver.WebRegistrar` —
-   see [TemplateWebRegistrar.java](../../../src/main/java/io/iridium4j/extension/TemplateWebRegistrar.java))
-   or standalone fallbacks with a public no-arg constructor; never list a
-   `@Component` class without a no-arg constructor in `META-INF/services/*`.
-3. **Compile-time processors & contributors:** Extend
-   `io.iridium4j.codegen.Processor`, annotate with `@ServiceProvider`
-   (**NOT** `@Service`), implement `BeanContributor`, `ArgumentBinder`, or
-   `BeanGenerationListener`, and generate `public final` +
-   `@Generated(author = "Iridium")` code using `SourceWriter` / `Registrar`
-   with `Elements.generatedPackage(processing, ...)` (for registrars) or
-   `Elements.generatedPackageForType(...)` + `Elements.generatedNamePrefix(...)`
-   (for per-type generated classes). For shared synthetic framework beans that
-   multiple compiled modules may emit, use `BeanRegistration.registerSynthetic(...)`
-   / `Registrar.registerIfAbsent(...)` because `BeanPool.register` rejects
-   duplicate bean names across modules.
+1. **Standard beans, dynamic routes, conditions, config, events (preferred):** Use `@Component`, `@DefaultBean` (for overridable default implementations), `@Bean`, `@RestController("${my.ext.path:/ext}")` + `@RequiresProperty(...)` (see [TemplateExtensionController.java](../../../src/main/java/io/iridium4j/extension/TemplateExtensionController.java) and [TemplateExtensionConfig.java](../../../src/main/java/io/iridium4j/extension/TemplateExtensionConfig.java)), `@ConfigurationProperties` (with `@Default`, `@Nullable`, and compact-constructor invariants), and `@Subscribe` (`StartupEvent` / `ShutdownEvent` from `io.iridium4j.event`). Inject config records and collaborators through constructors — do **not** call `ConfigLookup` / `Config.*` manually, do **not** write static `(..., config)` helpers, and do **not** add `config == null` fallback checks. Declarative controllers with `${...}` paths and `@RequiresProperty` replace manual `WebRegistrar` boilerplate. Generated `BeanRegistrar`/`WebRegistrar` entries live in module-disambiguated packages (`-Airidium.codegen.module`) and are merged into consuming apps' fat JARs via `mergeServiceFiles()`.
+2. **Lifecycle & SPI implementations:** Prefer `@Component` (optionally `@DefaultBean`) with constructor DI for `ApplicationLifecycle`, `@HealthIndicator` with constructor DI for `HealthIndicatorHandler`, `@Interceptor` for `MethodInterceptor`, and `@Middleware(priority = ...)` with constructor DI for `MiddlewareHandler`. Mark public extension contracts with `@Spi` (`io.iridium4j.core.annotation.Spi`). Reserve `@ServiceProvider` / `META-INF/services/<contract>` for true `ServiceLoader` SPIs (processors, contributors, standalone fallbacks with a public no-arg constructor); never list a `@Component` class without a no-arg constructor in `META-INF/services/*`.
+3. **Compile-time processors & contributors:** Prefer `AggregatingProcessor` (multi-round registrars/providers) or `IsolatingTypeProcessor` (per-type generators) over raw `Processor`, annotate with `@ServiceProvider` (**NOT** `@Service`), resolve composed stereotypes and `@AliasFor` via `MergedAnnotations`, use `Reifiable` / `Literals.reify(...)` and `Expr.template(...)` / `Block.template(...)` for clean code emission, and generate `public final` + deterministic `@Generated(author = ...)` code using `SourceWriter` / `Registrar` with `Elements.generatedPackage(processing, ...)` or `Elements.generatedPackageForType(...)` + `Elements.generatedNamePrefix(...)`. Test processors in-process with `CompilationTester`.
    See [codegen-and-spi.md](./references/codegen-and-spi.md).
 
 **Pitfall:** `ServiceProcessor` explicitly skips classes whose FQCN starts with
@@ -112,10 +81,7 @@ package under `io.iridium4j.*`.
 
 ## Invariants & Conventions
 
-- **`@Internal` visibility fence:** `InternalUsageProcessor` warns on
-  references to `@Internal` framework types (such as `Router` or `WebRegistrar`)
-  from packages outside `io.iridium4j.*`. Keep internal integration classes
-  under `io.iridium4j.*`.
+- **`@Internal` vs `@Spi`:** `InternalUsageProcessor` warns on references to `@Internal` framework types from packages outside `io.iridium4j.*`. Mark public extension contracts meant for third-party authors with `@Spi` (`io.iridium4j.core.annotation.Spi`).
 - **Target constructor rule:** Every `@Register` bean (`@Component`,
   `@RestController`, etc.) wires its sole constructor automatically, or the
   constructor annotated with `@Inject` (`io.iridium4j.core.component.Inject`)
